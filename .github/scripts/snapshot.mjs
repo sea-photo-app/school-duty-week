@@ -25,4 +25,4 @@ const select=(row,keys)=>Object.fromEntries(keys.map(key=>[key,row[key]]))
 const ruleFields=['regular','strict','appeal','reward']
 const rules={version:data.rules.version,current:select(data.rules.current,ruleFields)}
 if(data.rules.previous){rules.previous=select(data.rules.previous,ruleFields);rules.created=data.rules.created}
-await writeFile(process.argv[2],JSON.stringify({asOf:data.asOf||new Date().toISOString(),students:data.students.map(row=>select(row,['id','name','post','badge'])),totals:data.totals.map(row=>select(row,['student','kind','n'])),closed:!!data.closed,rules,session:null}))
+await writeFile(process.argv[2],JSON.stringify({asOf:data.asOf||new Date().toISOString(),students:data.students.map(row=>select(row,['id','name','post','badge'])),totals:data.totals.map(row=>select(row,['student','kind','n'])),week:data.week,weekNumber:data.weekNumber,closed:!!data.closed,rules,session:null}))
