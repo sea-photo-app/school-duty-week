@@ -178,3 +178,5 @@ code {font-variant-numeric:tabular-nums;letter-spacing:.12em;color:var(--blue);f
   .rule-update {padding:16px}
   .floorbar button {min-height:42px;min-width:52px}
 }
+#connection:not([hidden]) {margin-top:1rem;color:var(--muted);font-size:.9rem}
+#connection button {margin-inline-start:.5rem}

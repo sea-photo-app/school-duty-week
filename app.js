@@ -3,7 +3,25 @@ const $=s=>document.querySelector(s)
 const main=$('#content'),panel=$('#panel'),body=$('#panelbody')
 const api='https://duty-journal-kz-office.bouncycamel64.chatgpt.site/api/'
 let state={students:[],totals:[]},tab='map',floor=1,office,epoch=0,urls=[],mapZoom=false
-let token=sessionStorage.getItem('duty-token')||''
+function safeStorage(type){
+  const memory=new Map()
+  return {
+    getItem(key){try{return window[type].getItem(key)??memory.get(key)}catch{return memory.get(key)}},
+    setItem(key,value){memory.set(key,value);try{window[type].setItem(key,value)}catch{/* Memory remains available for this page. */}},
+    removeItem(key){memory.delete(key);try{window[type].removeItem(key)}catch{/* Storage is disabled. */}}
+  }
+}
+const sessionStore=safeStorage('sessionStorage'),localStore=safeStorage('localStorage')
+let token=sessionStore.getItem('duty-token')||''
+let loaded=false,live=false,asOf='',unreachable=false
+function connection(){
+  const bar=$('#connection')
+  bar.hidden=!asOf&&!unreachable
+  if(bar.hidden)return
+  const msg=asOf?'Публичная копия от '+new Date(asOf).toLocaleString('ru-RU')+'.':'Нет соединения с журналом.'
+  bar.textContent=msg+(unreachable?' Сервер недоступен. ':' Обновляем данные… ')
+  if(unreachable){const retry=document.createElement('button');retry.type='button';retry.dataset.do='retry';retry.textContent='Обновить';bar.append(retry)}
+}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const chief=()=>state.session?.role==='chief'
 const staff=()=>chief()||state.session?.role==='deputy'
@@ -29,16 +47,26 @@ function modal(title,html){clean();body.innerHTML=`<h2>${esc(title)}</h2>${html}
 async function request(path,data,photo=false){
   const headers=token?{Authorization:'Bearer '+token}:{}
   if(data)headers['Content-Type']='application/json'
-  const r=await fetch(api+path,{headers,method:data?'POST':'GET',body:data?JSON.stringify(data):undefined,cache:'no-store'})
-  if(!r.ok){const j=await r.json().catch(()=>({}));throw Error(j.error||'Не удалось связаться с журналом. Повторите попытку.')}
-  return photo?r.blob():r.json()
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),data||photo?25000:9500)
+  try{
+    const r=await fetch(api+path,{headers,method:data?'POST':'GET',body:data?JSON.stringify(data):undefined,cache:'no-store',signal:controller.signal})
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw Error(j.error||'Не удалось связаться с журналом. Повторите попытку.')}
+    return await (photo?r.blob():r.json())
+  }catch(error){
+    if(error.name==='AbortError'||error instanceof TypeError)throw Error('Нет связи с сервером журнала. Проверьте подключение и повторите попытку.')
+    throw error
+  }finally{clearTimeout(timer)}
 }
 async function refresh(){
   const version=++epoch
-  const next=await request('state')
+  let next
+  try{next=await request('state')}
+  catch(error){if(version===epoch){unreachable=true;connection()}throw error}
   if(version!==epoch)return
+  loaded=true;live=true;asOf='';unreachable=false;connection()
   state=next
-  if(!state.session && token){token='';sessionStorage.removeItem('duty-token')}
+  if(!state.session && token){token='';sessionStore.removeItem('duty-token')}
   if(tab==='office'&&!staff())tab='map'
   if(tab==='office'){const result=await request('office');if(version!==epoch)return;office=result}
   draw()
@@ -46,7 +74,7 @@ async function refresh(){
 const ruleLabels={regular:'Выговор',strict:'Строгий выговор',appeal:'Обжалование',reward:'Итоги недели'}
 function changeNotice(){
   const area=$('#ruleNotice'),revision=state.rules
-  const visible=revision?.version && Number(localStorage.getItem('duty-read-rules')||0)<revision.version
+  const visible=revision?.version && Number(localStore.getItem('duty-read-rules')||0)<revision.version
   area.hidden=!visible
   if(!visible){area.replaceChildren();return}
   const changes=Object.entries(ruleLabels).filter(([k])=>revision.previous[k]!==revision.current[k])
@@ -104,7 +132,7 @@ async function details(id){
   void photos()
 }
 async function action(a,id){
-  if(a==='dismissRules'){localStorage.setItem('duty-read-rules',String(state.rules.version));changeNotice()}
+  if(a==='dismissRules'){localStore.setItem('duty-read-rules',String(state.rules.version));changeNotice()}
   if(a==='editRules'&&chief())editRules()
   if(a==='zoom'){
     const view=$('.mapview'),expanded=view.classList.toggle('enlarged'),toggle=$('[data-do=zoom]')
@@ -127,7 +155,7 @@ async function action(a,id){
   }
   if(a==='closeweek')modal('Закрыть неделю',form('closeweek','<p>Отметьте учеников, которые отработали неделю. После закрытия ведомость будет зафиксирована.</p>'+state.students.map(s=>check(s,!!s.post)).join(''),'Подтвердить состав и закрыть неделю'))
   if(a==='password')modal('Сменить пароль',form('password',field('Текущий пароль','<input type="password" name="old" autocomplete="current-password" required>')+field('Новый пароль','<input type="password" minlength="8" maxlength="160" name="password" autocomplete="new-password" required>'),'Сохранить пароль'))
-  if(a==='logout'){await request('logout',{});sessionStorage.removeItem('duty-token');token='';panel.close();await refresh()}
+  if(a==='logout'){await request('logout',{});sessionStore.removeItem('duty-token');token='';panel.close();await refresh()}
   if(a==='retry')await refresh()
 }
 async function jpeg(file){
@@ -145,7 +173,7 @@ body.addEventListener('submit',async e=>{
   button.disabled=true;const err=f.querySelector('.formerror');err.textContent=''
   const d=new FormData(f),v=Object.fromEntries(d),id=f.dataset.id,type=f.dataset.form
   try{
-    if(type==='login'||type==='studentlogin'){const result=await request('login',type==='login'?v:{student:id,code:v.code});token=result.token;sessionStorage.setItem('duty-token',token);if(type==='login')tab='office'}
+    if(type==='login'||type==='studentlogin'){const result=await request('login',type==='login'?v:{student:id,code:v.code});token=result.token;sessionStore.setItem('duty-token',token);if(type==='login')tab='office'}
     if(type==='rules')await request('rules',{version:Number(v.version),current:Object.fromEntries(Object.keys(ruleLabels).map(k=>[k,v[k]]))})
     if(type==='assign')await request('assign',{post:id,ids:d.getAll('ids')})
     if(['add','edit','archive'].includes(type))await request('student',{action:type==='edit'?'rename':type,id,name:v.name})
@@ -160,7 +188,7 @@ body.addEventListener('submit',async e=>{
     if(!['login','studentlogin'].includes(type))notice('Сохранено')
   }catch(ex){if(f.isConnected)err.textContent=ex.message;else notice(ex.message)}finally{button.disabled=false}
 })
-async function navigate(next){tab=next;if(next==='office'){await refresh()}else{++epoch;draw()}}
+async function navigate(next){tab=next;if(next==='office'){await refresh()}else if(loaded||next==='map'){draw()}else{main.innerHTML=head(next==='rules'?'Правила дежурства':'Ученики','Загружаем данные…')}}
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-do],[data-tab],[data-post],#account')
   if(!t)return
@@ -175,6 +203,24 @@ document.addEventListener('click',async e=>{
 })
 document.addEventListener('keydown',e=>{const p=e.target.closest('g[data-post]');if(p&&[' ','Enter'].includes(e.key)){e.preventDefault();postPanel(p.dataset.post)}})
 document.addEventListener('input',e=>{if(e.target.id==='search')roster(e.target.value)})
-async function first(){try{await refresh()}catch(e){main.innerHTML=head('Журнал дежурства',esc(e.message))+btn('retry','Попробовать ещё раз')}}
+async function first(){
+  const backup=async()=>{
+    const controller=new AbortController()
+    const timer=setTimeout(()=>controller.abort(),8000)
+    try{
+      const r=await fetch('./public-state.json',{cache:'no-store',signal:controller.signal})
+      if(!r.ok)throw Error('Копия пока недоступна.')
+      const copy=await r.json()
+      if(live || !Array.isArray(copy.students) || !copy.rules?.current || !copy.asOf)return
+      asOf=copy.asOf;loaded=true;state={...copy,session:null};draw();connection()
+    }finally{clearTimeout(timer)}
+  }
+  const results=await Promise.allSettled([refresh(),backup()])
+  if(!loaded && results[0].status==='rejected'){
+    if(tab==='map')draw()
+    else main.innerHTML=head('Журнал дежурства','Не удалось загрузить данные.')
+    connection()
+  }
+}
 void first()
 setInterval(()=>{if(!document.hidden&&!panel.open&&!$('details[open]')&&!$('#search')?.value)refresh().catch(e=>notice(e.message))},30000)
