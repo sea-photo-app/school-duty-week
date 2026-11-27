@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14171b">
+  <meta name="description" content="Карта постов, состав дежурных и правила школьного дежурства.">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Неделя дежурства</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" type="module"></script>
+</head>
+<body>
+  <a class="skip" href="#content">К содержанию</a>
+  <header class="masthead">
+    <div class="shell topline">
+      <div class="identity">
+        <svg class="logomark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <rect x="1" y="1" width="34" height="34" rx="8" fill="currentColor"/>
+          <path d="M8 25h7v-6h6v-6h7M8 18h5v-6h6" stroke="var(--brand-ink)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="square"/>
+        </svg>
+        <span>Неделя дежурства</span>
+      </div>
+      <button id="account" type="button">Войти</button>
+    </div>
+    <nav class="shell navline" aria-label="Разделы журнала">
+      <button type="button" data-tab="map" class="active">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Z M9 3v16 M15 5v16"/></svg>Карта
+      </button>
+      <button type="button" data-tab="students">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 4v2"/></svg>Ученики
+      </button>
+      <button type="button" data-tab="rules">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1ZM12 6v14"/></svg>Правила
+      </button>
+      <button type="button" data-tab="office" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2 M3 12a26 26 0 0 0 18 0 M11 13h2"/></svg>Кабинет
+      </button>
+    </nav>
+  </header>
+  <main id="content" class="shell" tabindex="-1">
+    <div class="pagehead"><h1>Карта дежурства</h1><p role="status">Загружаем посты…</p></div>
+    <noscript>Чтобы пользоваться картой и журналом, включите JavaScript в браузере.</noscript>
+  </main>
+  <dialog id="panel" aria-label="Карточка журнала">
+    <form method="dialog" class="dismiss"><button type="submit" id="panelclose" aria-label="Закрыть карточку">×</button></form>
+    <div id="panelbody"></div>
+  </dialog>
+  <div id="notice" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
