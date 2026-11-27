@@ -150,4 +150,4 @@ document.addEventListener('keydown',e=>{const p=e.target.closest('g[data-post]')
 document.addEventListener('input',e=>{if(e.target.id==='search')roster(e.target.value)})
 async function first(){try{await refresh()}catch(e){main.innerHTML=head('Журнал дежурства',esc(e.message))+btn('retry','Попробовать ещё раз')}}
 void first()
-setInterval(()=>{if(!document.hidden&&!panel.open&&!$('#search')?.value)refresh().catch(()=>{})},30000)
+setInterval(()=>{if(!document.hidden&&!panel.open&&!$('#search')?.value)refresh().catch(e=>notice(e.message))},30000)
