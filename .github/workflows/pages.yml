@@ -7,6 +7,7 @@ on:
     - cron: '7,22,37,52 * * * *'
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -26,8 +27,23 @@ jobs:
           mkdir _site
           cp *.js *.html *.css *.woff2 FONT-LICENSE.txt _site/
           node .github/scripts/snapshot.mjs _site/public-state.json
-      - uses: actions/upload-pages-artifact@v3
+      - id: upload
+        uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+      - name: Wait for artifact registration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          for attempt in {1..10}; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" |
+              jq -e --arg id "$ARTIFACT_ID" '.artifacts | any((.id | tostring) == $id)' >/dev/null; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "GitHub Pages artifact did not appear in the run listing."
+          exit 1
       - id: publish
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
