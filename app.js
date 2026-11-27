@@ -24,7 +24,7 @@ const form=(name,inner,submit,id='')=>`<form data-form="${name}" data-id="${esc(
 const check=(s,selected,extra='')=>`<label><input type="checkbox" name="ids" value="${s.id}" ${selected?'checked':''}><span>${esc(s.name)}${extra}</span></label>`
 function notice(msg){$('#notice').textContent=msg;clearTimeout(notice.timer);notice.timer=setTimeout(()=>$('#notice').textContent='',4000)}
 function clean(){for(const url of urls)URL.revokeObjectURL(url);urls=[]}
-panel.addEventListener('close',()=>{clean();body.replaceChildren()})
+panel.addEventListener('close',()=>{if(!panel.open){clean();body.replaceChildren()}})
 function modal(title,html){clean();body.innerHTML=`<h2>${esc(title)}</h2>${html}`;if(!panel.open)panel.showModal();panel.scrollTop=0}
 async function request(path,data,photo=false){
   const headers=token?{Authorization:'Bearer '+token}:{}
