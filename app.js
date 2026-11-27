@@ -2,7 +2,7 @@ import {posts,mapSvg} from './map.js'
 const $=s=>document.querySelector(s)
 const main=$('#content'),panel=$('#panel'),body=$('#panelbody')
 const api='https://duty-journal-kz-office.bouncycamel64.chatgpt.site/api/'
-let state={students:[],totals:[]},tab='map',floor=1,office,epoch=0,urls=[]
+let state={students:[],totals:[]},tab='map',floor=1,office,epoch=0,urls=[],mapZoom=false
 let token=sessionStorage.getItem('duty-token')||''
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const chief=()=>state.session?.role==='chief'
@@ -43,20 +43,38 @@ async function refresh(){
   if(tab==='office'){const result=await request('office');if(version!==epoch)return;office=result}
   draw()
 }
+const ruleLabels={regular:'Выговор',strict:'Строгий выговор',appeal:'Обжалование',reward:'Итоги недели'}
+function changeNotice(){
+  const area=$('#ruleNotice'),revision=state.rules
+  const visible=revision?.version && Number(localStorage.getItem('duty-read-rules')||0)<revision.version
+  area.hidden=!visible
+  if(!visible){area.replaceChildren();return}
+  const changes=Object.entries(ruleLabels).filter(([k])=>revision.previous[k]!==revision.current[k])
+  area.innerHTML='<div class="rule-update"><div class="update-title"><h2>Правила изменились</h2>'+btn('dismissRules','Понятно')+'</div>'+changes.map(([k,title])=>'<section><h3>'+title+'</h3><div class="comparison"><p><strong>Было</strong>'+esc(revision.previous[k])+'</p><p><strong>Стало</strong>'+esc(revision.current[k])+'</p></div></section>').join('')+'</div>'
+}
+function editRules(){
+  const revision=state.rules
+  const fields=Object.entries(ruleLabels).map(([key,title])=>field(title,'<textarea name="'+key+'" maxlength="1500" rows="3" required>'+esc(revision.current[key])+'</textarea>')).join('')
+  modal('Редактировать правила',form('rules','<p>Изменения увидят все посетители. Для прежних взысканий сохранится основание на момент выдачи.</p>'+fields+'<p class="muted">Текст об итогах поясняет действующую шкалу наград. Расчёт выполняется по шкале 0, 1–3 и 4 балла или больше.</p><input type="hidden" name="version" value="'+revision.version+'">','Опубликовать изменения'))
+}
+function evidence(c){
+  return c.outcome==='cancel'?'<p class="photo-note">Фотография удалена после отмены взыскания.</p>':'<img class="evidence" data-photo="'+esc(c.id)+'" alt="Фотография к взысканию">'
+}
 function draw(){
+  changeNotice()
   $('#account').textContent=state.session?roleName(state.session.subject):'Войти'
   $('[data-tab=office]').hidden=!staff()
   document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===tab);if(b.dataset.tab===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})
   if(tab==='map'){
     const here=posts.filter(p=>p.floor===floor),byPost=Object.fromEntries(posts.map(p=>[p.id,state.students.filter(s=>s.post===p.id)]))
-    main.innerHTML=head('Карта дежурства',state.closed?'Неделя завершена.':'Выберите пост, чтобы посмотреть назначение.')+`<div class="gridmap"><section class="mapcard"><div class="floorbar"><strong>План школы</strong>${[1,2,3].map(n=>btn('floor',n+' этаж',n,n===floor?'active':'')).join('')}</div><div class="mapview">${mapSvg(floor,Object.fromEntries(posts.map(p=>[p.id,byPost[p.id].length])))}</div><footer>Пустой круг — свободный пост. Число внутри — сколько человек назначено.</footer></section><aside><h2>Посты этажа</h2><div class="postlist">${here.map(p=>`<button class="row" data-do="post" data-id="${p.id}"><span>${p.name}<small class="muted">${byPost[p.id].map(s=>esc(s.name)).join(', ')||'Свободен'}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div></aside></div>`
+    main.innerHTML=head('Карта дежурства',state.closed?'Неделя завершена.':'Выберите пост, чтобы посмотреть назначение.')+`<div class="gridmap"><section class="mapcard"><div class="floorbar"><strong>План школы</strong>${[1,2,3].map(n=>btn('floor',n+' этаж',n,n===floor?'active':'')).join('')}</div><div class="mapview${mapZoom?' enlarged':''}">${mapSvg(floor,Object.fromEntries(posts.map(p=>[p.id,byPost[p.id].length])))}</div><footer class="map-legend"><span><i></i>Свободный пост</span><span><i>2</i>Число дежурных</span>${btn('zoom',mapZoom?'Уместить схему':'Увеличить схему')}</footer></section><aside><h2>Посты этажа <small>${here.filter(p=>byPost[p.id].length).length} из ${here.length} занято</small></h2><div class="postlist">${here.map(p=>`<button class="row" data-do="post" data-id="${p.id}"><span>${p.name}<small class="muted">${byPost[p.id].map(s=>esc(s.name)).join(', ')||'Свободен'}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div></aside></div>`
   }else if(tab==='students'){
     main.innerHTML=head('Ученики',`${state.students.length} в составе недели`)+`<div class="toolbar"><input id="search" type="search" aria-label="Поиск по имени" placeholder="Найти ученика">${chief()&&!state.closed?btn('add','Добавить ученика') : ''}</div><div id="roster"></div>`;roster('')
   }else if(tab==='rules'){
-    main.innerHTML=head('Правила дежурства')+`<section class="stack"><article class="case"><h2>Выговор</h2><p>${rule(1)}.</p></article><article class="case"><h2>Строгий выговор</h2><p>${rule(2)}. При объективной причине откройте запись по личному коду и отправьте обращение. Его рассмотрит главный дежурный или заместитель.</p></article><article class="case"><h2>Итоги недели</h2><p>Два выговора равны одному строгому. За отработанную неделю без взысканий полагаются шоколадка и пятёрка. Если взыскания были, но в сумме меньше двух строгих, полагается шоколадка. Два строгих и более — без награды.</p></article></section>`
+    main.innerHTML=head('Правила дежурства')+'<div class="rulebook">'+Object.entries(ruleLabels).map(([key,title])=>'<section><h2>'+title+'</h2><p>'+esc(state.rules?.current?.[key]||'')+'</p></section>').join('')+'</div>'
   }else if(office){
     const open=office.queue.filter(c=>!c.outcome)
-    main.innerHTML=head('Кабинет дежурного',chief()?'Кирилл Зубков, главный дежурный':'Михаил Зацепин, заместитель')+`<div class="stack"><h2>Обжалования</h2><p class="muted">${open.length?'Ожидают решения — '+open.length:'Новых обращений нет'}</p>${office.queue.map(c=>btn('review',`${esc(c.name)} <small>${!c.outcome?'На рассмотрении':c.outcome==='cancel'?'Отменено':'Оставлено в силе'}</small>`,c.id,'row')).join('')}${chief()?`<details class="case"><summary>Личные коды учеников (${office.codes.length})</summary>${office.codes.map(s=>`<div class="row"><span>${esc(s.name)}</span><code>${esc(s.code)}</code></div>`).join('')}</details>${state.closed?`<article class="case"><h2>Итоги недели</h2><p>Шоколадок — ${office.result.filter(s=>s.points<4).length}</p>${office.result.map(s=>`<div class="row"><span>${esc(s.name)}</span>${prize(s.points)}</div>`).join('')}</article>`:btn('closeweek','Подвести итоги недели')}`:''}</div>`
+    main.innerHTML=head('Кабинет дежурного',chief()?'Кирилл Зубков, главный дежурный':'Михаил Зацепин, заместитель')+`<div class="stack"><h2>Обжалования</h2><p class="muted">${open.length?'Ожидают решения — '+open.length:'Новых обращений нет'}</p>${office.queue.map(c=>btn('review',`${esc(c.name)} <small>${!c.outcome?'На рассмотрении':c.outcome==='cancel'?'Отменено':'Оставлено в силе'}</small>`,c.id,'row')).join('')}${chief()?`${btn('editRules','Редактировать правила')}<details class="case"><summary>Личные коды учеников (${office.codes.length})</summary>${office.codes.map(s=>`<div class="row"><span>${esc(s.name)}</span><code>${esc(s.code)}</code></div>`).join('')}</details>${state.closed?`<article class="case"><h2>Итоги недели</h2><p>Шоколадок — ${office.result.filter(s=>s.points<4).length}</p>${office.result.map(s=>`<div class="row"><span>${esc(s.name)}</span>${prize(s.points)}</div>`).join('')}</article>`:btn('closeweek','Подвести итоги недели')}`:''}</div>`
   }
 }
 function roster(query){
@@ -69,7 +87,7 @@ function postPanel(id){
 }
 function login(id=''){
   const s=student(id)
-  if(s)modal(s.name,form('studentlogin',field('Личный код',`<input name="code" required autocomplete="off" autocapitalize="characters">`),'Открыть карточку',id))
+  if(s)modal(s.name,form('studentlogin','<p id="pinHelp" class="muted">Введите четыре цифры, которые вам выдал главный дежурный.</p>'+field('Личный код',`<input name="code" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" minlength="4" required autocomplete="off" aria-describedby="pinHelp">`),'Открыть карточку',id))
   else modal('Вход дежурного',form('login',field('Логин','<input name="login" autocomplete="username" required>')+field('Пароль','<input name="password" type="password" autocomplete="current-password" required>'),'Войти')+'<p class="muted">Ученикам — откройте своё имя в разделе «Ученики» и введите личный код.</p>')
 }
 async function photos(){
@@ -82,21 +100,29 @@ async function details(id){
   const s=student(id);if(!s)return
   if(!staff()&&state.session?.subject!==id){login(id);return}
   const list=await request('details?student='+encodeURIComponent(id))
-  modal(s.name,`<p>${esc(where(s.post))}</p><p class="tag">${state.closed?'Расчёт по взысканиям':'Предварительно'} — ${prize(points(id))}</p><div class="actions">${staff()&&!state.closed?btn('issue','Выдать взыскание',id,'primary'):''}${chief()&&!state.closed?btn('edit','Изменить ученика',id):''}</div><h3>Взыскания за неделю</h3>${list.map(c=>`<article class="case"><h3>${kind(c.kind)}</h3><p class="muted">${new Date(c.created).toLocaleString('ru-RU')} · ${esc(where(c.post))} · ${roleName(c.author)}</p><p>${rule(c.kind)}</p>${c.note?`<p>${esc(c.note)}</p>`:''}<img class="evidence" data-photo="${c.id}" alt="Фотография к взысканию">${c.appeal?`<p><strong>Обращение</strong> — ${esc(c.appeal)}</p><p>${!c.outcome?'На рассмотрении':(c.outcome==='cancel'?'Взыскание отменено':'Оставлено в силе')+' · '+roleName(c.reviewer)}</p>${c.response?`<p>${esc(c.response)}</p>`:''}`:c.kind===2&&!staff()&&!state.closed?btn('appeal','Обжаловать',c.id):''}</article>`).join('')||'<p class="muted">Взысканий за эту неделю нет.</p>'}`)
+  modal(s.name,`<p>${esc(where(s.post))}</p><p class="tag">${state.closed?'Расчёт по взысканиям':'Предварительно'} — ${prize(points(id))}</p><div class="actions">${staff()&&!state.closed?btn('issue','Выдать взыскание',id,'primary'):''}${chief()&&!state.closed?btn('edit','Изменить ученика',id):''}</div><h3>Взыскания за неделю</h3>${list.map(c=>`<article class="case"><h3>${kind(c.kind)}</h3><p class="muted">${new Date(c.created).toLocaleString('ru-RU')} · ${esc(where(c.post))} · ${roleName(c.author)}</p><p>${esc(c.rule||rule(c.kind))}</p>${c.note?`<p>${esc(c.note)}</p>`:''}${evidence(c)}${c.appeal?`<p><strong>Обращение</strong> — ${esc(c.appeal)}</p><p>${!c.outcome?'На рассмотрении':(c.outcome==='cancel'?'Взыскание отменено':'Оставлено в силе')+' · '+roleName(c.reviewer)}</p>${c.response?`<p>${esc(c.response)}</p>`:''}`:c.kind===2&&!staff()&&!state.closed?btn('appeal','Обжаловать',c.id):''}</article>`).join('')||'<p class="muted">Взысканий за эту неделю нет.</p>'}`)
   void photos()
 }
 async function action(a,id){
+  if(a==='dismissRules'){localStorage.setItem('duty-read-rules',String(state.rules.version));changeNotice()}
+  if(a==='editRules'&&chief())editRules()
+  if(a==='zoom'){
+    const view=$('.mapview'),expanded=view.classList.toggle('enlarged'),toggle=$('[data-do=zoom]')
+    mapZoom=expanded
+    toggle.textContent=expanded?'Уместить схему':'Увеличить схему'
+    toggle.setAttribute('aria-pressed',String(expanded))
+  }
   if(a==='floor'){floor=Number(id);draw()}
   if(a==='post')postPanel(id)
   if(a==='details')await details(id)
   if(a==='assign')modal(post(id).name,form('assign',`<p>Выберите дежурных. Если у ученика уже есть пост, он перейдёт сюда.</p>${state.students.map(s=>check(s,s.post===id,s.post&&s.post!==id?` <small class="muted">(${esc(where(s.post))})</small>`:'')).join('')}`,'Сохранить назначение',id))
   if(a==='add'||a==='edit')modal(a==='add'?'Добавить ученика':'Изменить ученика',form(a,field('Фамилия и имя',`<input name="name" maxlength="100" required value="${esc(student(id)?.name)}">`),'Сохранить',id)+(a==='edit'?btn('archive','Убрать из состава',id):''))
   if(a==='archive')modal('Убрать из состава?',form('archive',`<p>${esc(student(id).name)} исчезнет из текущего списка. История взысканий сохранится.</p>`,'Убрать ученика',id))
-  if(a==='issue')modal('Выдать взыскание',form('issue',`<p>${esc(student(id).name)} · ${esc(where(student(id).post))}</p><input type="hidden" name="key" value="${crypto.randomUUID()}">`+field('Основание','<select name="kind"><option value="1">Выговор — использование телефона</option><option value="2">Строгий выговор — отсутствие на посту</option></select>')+field('Что произошло (по желанию)','<textarea name="note" maxlength="1500"></textarea>')+field('Фотография','<input name="photo" type="file" accept="image/*" required>'),'Сохранить взыскание',id))
+  if(a==='issue')modal('Выдать взыскание',form('issue',`<p>${esc(student(id).name)} · ${esc(where(student(id).post))}</p><input type="hidden" name="key" value="${crypto.randomUUID()}">`+field('Основание','<select name="kind"><option value="1">Выговор</option><option value="2">Строгий выговор</option></select>')+field('Что произошло (по желанию)','<textarea name="note" maxlength="1500"></textarea>')+field('Фотография','<input name="photo" type="file" accept="image/*" required>'),'Сохранить взыскание',id))
   if(a==='appeal')modal('Обжаловать строгий выговор',form('appeal',field('Причина обжалования','<textarea name="reason" required maxlength="1500"></textarea>'),'Отправить обращение',id))
   if(a==='review'){
     const c=office.queue.find(q=>q.id===id)
-    modal('Рассмотрение обращения',`<p><strong>${esc(c.name)}</strong></p><p>${kind(c.kind)} · ${new Date(c.created).toLocaleDateString('ru-RU')} · ${esc(where(c.post))}</p><p>${rule(c.kind)}. ${esc(c.note)}</p><img data-photo="${c.id}" class="evidence" alt="Фотография к взысканию"><h3>Причина обжалования</h3><p>${esc(c.appeal)}</p>`+(c.outcome?`<p>${c.outcome==='cancel'?'Отменено':'Оставлено в силе'} · ${roleName(c.reviewer)}</p><p>${esc(c.response)}</p>`:form('review',field('Решение','<select name="outcome"><option value="keep">Оставить в силе</option><option value="cancel">Отменить взыскание</option></select>')+field('Пояснение ученику','<textarea name="reason" maxlength="1500" required></textarea>'),'Сохранить решение',id)))
+    modal('Рассмотрение обращения',`<p><strong>${esc(c.name)}</strong></p><p>${kind(c.kind)} · ${new Date(c.created).toLocaleDateString('ru-RU')} · ${esc(where(c.post))}</p><p>${esc(c.rule||rule(c.kind))} ${esc(c.note)}</p>${evidence(c)}<h3>Причина обжалования</h3><p>${esc(c.appeal)}</p>`+(c.outcome?`<p>${c.outcome==='cancel'?'Отменено':'Оставлено в силе'} · ${roleName(c.reviewer)}</p><p>${esc(c.response)}</p>`:form('review',field('Решение','<select name="outcome"><option value="keep">Оставить в силе</option><option value="cancel">Отменить взыскание</option></select>')+field('Пояснение ученику','<textarea name="reason" maxlength="1500" required></textarea>'),'Сохранить решение',id)))
     void photos()
   }
   if(a==='closeweek')modal('Закрыть неделю',form('closeweek','<p>Отметьте учеников, которые отработали неделю. После закрытия ведомость будет зафиксирована.</p>'+state.students.map(s=>check(s,!!s.post)).join(''),'Подтвердить состав и закрыть неделю'))
@@ -120,6 +146,7 @@ body.addEventListener('submit',async e=>{
   const d=new FormData(f),v=Object.fromEntries(d),id=f.dataset.id,type=f.dataset.form
   try{
     if(type==='login'||type==='studentlogin'){const result=await request('login',type==='login'?v:{student:id,code:v.code});token=result.token;sessionStorage.setItem('duty-token',token);if(type==='login')tab='office'}
+    if(type==='rules')await request('rules',{version:Number(v.version),current:Object.fromEntries(Object.keys(ruleLabels).map(k=>[k,v[k]]))})
     if(type==='assign')await request('assign',{post:id,ids:d.getAll('ids')})
     if(['add','edit','archive'].includes(type))await request('student',{action:type==='edit'?'rename':type,id,name:v.name})
     if(type==='issue')await request('issue',{id:v.key,student:id,kind:Number(v.kind),note:v.note,photo:await jpeg(v.photo)})
@@ -150,4 +177,4 @@ document.addEventListener('keydown',e=>{const p=e.target.closest('g[data-post]')
 document.addEventListener('input',e=>{if(e.target.id==='search')roster(e.target.value)})
 async function first(){try{await refresh()}catch(e){main.innerHTML=head('Журнал дежурства',esc(e.message))+btn('retry','Попробовать ещё раз')}}
 void first()
-setInterval(()=>{if(!document.hidden&&!panel.open&&!$('#search')?.value)refresh().catch(e=>notice(e.message))},30000)
+setInterval(()=>{if(!document.hidden&&!panel.open&&!$('details[open]')&&!$('#search')?.value)refresh().catch(e=>notice(e.message))},30000)

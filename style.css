@@ -148,3 +148,33 @@ dialog::backdrop { background: var(--shade); }
 dialog[open] {animation:open-panel .16s ease-out}
 @keyframes open-panel {from {opacity:.7;transform:translateY(3px)} to {opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){dialog[open]{animation:none}}
+h1 {letter-spacing:-.037em}
+.map-legend {display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap}
+.map-legend span {display:inline-flex;align-items:center;gap:7px}
+.map-legend i {display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:2px solid var(--blue);font:600 10px/1 var(--font)}
+.map-legend span:nth-child(2) i {background:var(--blue);color:var(--brand-ink)}
+.map-legend button {margin-inline-start:auto;font-size:.875rem}
+.mapview.enlarged svg {width:150%;min-width:760px}
+.gridmap aside h2 small {display:block;margin-top:6px;font-size:.87rem;font-weight:450;color:var(--muted);letter-spacing:0}
+form[data-form=studentlogin] input {font-size:1.65rem;letter-spacing:.28em;font-variant-numeric:tabular-nums;max-width:10rem}
+code {font-variant-numeric:tabular-nums;letter-spacing:.12em;color:var(--blue);font-size:1rem}
+.photo-note {color:var(--muted);font-size:.9rem}
+.rulebook {max-width:850px;border-top:1px solid var(--line)}
+.rulebook section {display:grid;grid-template-columns:minmax(145px,1fr) 2.7fr;gap:20px;padding:24px 0;border-bottom:1px solid var(--line)}
+.rulebook h2,.rule-update h2 {font-size:1.3rem}
+.rulebook p,.comparison p {white-space:pre-line;overflow-wrap:anywhere}
+.rule-update {margin-top:20px;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--layer)}
+.update-title {display:flex;align-items:center;justify-content:space-between;gap:16px}
+.rule-update section {margin-top:16px}
+.comparison {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+.comparison p {color:var(--copy)}
+.comparison strong {display:block;color:var(--blue);margin-bottom:4px;font-size:.85rem}
+.comparison p:first-child strong {color:var(--muted)}
+::selection {background:var(--blue);color:var(--brand-ink)}
+@media(max-width:600px){
+  .rulebook section,.comparison {grid-template-columns:1fr;gap:8px}
+  .map-legend {gap:8px 12px}
+  .map-legend button {margin:0;min-height:42px}
+  .rule-update {padding:16px}
+  .floorbar button {min-height:42px;min-width:52px}
+}
