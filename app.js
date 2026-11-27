@@ -1,7 +1,7 @@
 import {posts,mapSvg} from './map.js'
 const $=s=>document.querySelector(s)
 const main=$('#content'),panel=$('#panel'),body=$('#panelbody')
-const api='https://duty-journal-kz-office.bouncycamel64.chatgpt.site/api/'
+const api='https://bdoknayhprgnelogpydt.supabase.co/functions/v1/journal/'
 let state={students:[],totals:[]},tab='map',floor=1,office,epoch=0,urls=[],mapZoom=false
 function safeStorage(type){
   const memory=new Map()

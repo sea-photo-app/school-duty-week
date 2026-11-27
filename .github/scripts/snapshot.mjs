@@ -1,6 +1,6 @@
 // Only fields intentionally available in the public journal may enter a Pages artifact.
 import {writeFile} from 'node:fs/promises'
-const response=await fetch('https://duty-journal-kz-office.bouncycamel64.chatgpt.site/api/state',{signal:AbortSignal.timeout(20000)})
+const response=await fetch('https://bdoknayhprgnelogpydt.supabase.co/functions/v1/journal/state',{signal:AbortSignal.timeout(20000)})
 if(!response.ok)throw Error('Public state unavailable: '+response.status)
 const data=await response.json()
 if(data.session || !Array.isArray(data.students) || !Array.isArray(data.totals) || !data.rules?.current)throw Error('Invalid public state')
